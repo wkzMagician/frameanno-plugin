@@ -8,7 +8,7 @@
   },
   "type": "module",
   "bin": {
-    "frameanno-mcp": "./dist/index.js"
+    "frameanno-mcp": "dist/index.js"
   },
   "files": [
     "dist",

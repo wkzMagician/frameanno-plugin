@@ -297,7 +297,9 @@ server.tool(
 
 server.tool(
   "get_review_result",
-  "获取审阅会话的完整批注 JSON 与 Markdown；如传入 download_dir，会自动把原图、带编号标注图和二值 Mask 下载到本地目录。",
+  localFiles
+    ? "获取审阅会话的完整批注 JSON 与 Markdown；如传入 download_dir，会自动把原图、带编号标注图和二值 Mask 下载到本地目录。"
+    : "获取审阅会话的完整批注 JSON、Markdown 及原图、标注图、二值 Mask 的签名 URL。",
   {
     session_id: z.string().uuid().describe("审阅会话 ID"),
     ...(localFiles ? { download_dir: z
