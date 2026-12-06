@@ -1,0 +1,13 @@
+{
+  "name": "frameanno-plugins",
+  "owner": {
+    "name": "wkzMagician"
+  },
+  "plugins": [
+    {
+      "name": "frameanno",
+      "source": "./",
+      "description": "Human-in-the-loop video review with FrameAnno: collect frame annotations and retrieve masks."
+    }
+  ]
+}

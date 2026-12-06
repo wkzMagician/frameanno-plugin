@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "frameanno": {
+      "type": "http",
+      "url": "https://frameanno.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${FRAMEANNO_API_KEY}"
+      }
+    }
+  }
+}

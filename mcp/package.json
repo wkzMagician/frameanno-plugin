@@ -1,0 +1,50 @@
+{
+  "name": "frameanno-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for FrameAnno — Human-in-the-Loop video frame annotation & AI mask feedback gateway.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "bin": {
+    "frameanno-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wkzMagician/frameanno-plugin.git",
+    "directory": "mcp"
+  },
+  "homepage": "https://github.com/wkzMagician/frameanno-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/wkzMagician/frameanno-plugin/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "keywords": [
+    "mcp",
+    "frameanno",
+    "video",
+    "annotation",
+    "human-in-the-loop"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "frameanno",
+  "version": "0.1.0",
+  "description": "Human-in-the-loop video review with FrameAnno: collect frame annotations and retrieve masks.",
+  "author": {
+    "name": "wkzMagician"
+  },
+  "homepage": "https://frameanno.com",
+  "repository": "https://github.com/wkzMagician/frameanno-plugin",
+  "license": "MIT"
+}

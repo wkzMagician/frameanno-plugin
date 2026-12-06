@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "frameanno": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "frameanno-mcp"
+      ],
+      "env": {
+        "FRAMEANNO_API_KEY": "${FRAMEANNO_API_KEY}"
+      }
+    }
+  }
+}
