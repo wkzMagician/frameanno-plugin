@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>FrameAnno Bridge</title>
+  <style>
+    body { margin: 0; width: 330px; padding: 15px; background: #0b0e15; color: #eef2f8; font: 13px/1.5 system-ui, sans-serif; }
+    h1 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
+    h1 span { font-size: 11px; color: #5ef2ff; font-weight: 500; }
+    .card { padding: 11px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: #101521; margin-bottom: 12px; }
+    .card-title { font-size: 12px; font-weight: 600; margin: 0 0 8px; color: #e2e8f0; }
+    label { display: block; font-size: 11px; color: #939fb3; margin: 8px 0 4px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); background: #0b0f18; color: #eef2f8; font-size: 12px; }
+    button { margin-top: 10px; width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(94,242,255,0.45); background: #152236; color: #f4f8ff; font-weight: 600; font-size: 12px; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { border-color: rgba(255,255,255,0.16); background: #141925; font-weight: 500; }
+    .row { display: flex; gap: 6px; }
+    .row button { margin-top: 8px; }
+    details { margin-top: 8px; }
+    summary { font-size: 11px; color: #939fb3; cursor: pointer; user-select: none; }
+    p#status { margin: 6px 0 0; font-size: 11px; color: #5ef2ff; min-height: 16px; }
+    .hint { font-size: 11px; color: #939fb3; margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+  <h1>FrameAnno Bridge <span>frameanno.com</span></h1>
+
+  <div class="card">
+    <div class="card-title">把批注结果塞回当前页输入框</div>
+    <select id="sessionSelect">
+      <option value="">请先配置 API Key…</option>
+    </select>
+    <select id="formatSelect" style="margin-top:6px">
+      <option value="prompt" selected>精简 Prompt（适合可灵 / 即梦 / Runway / Sora）</option>
+      <option value="markdown">完整 Markdown（适合 ChatGPT / Claude / Gemini）</option>
+    </select>
+    <div class="row">
+      <button id="fillBtn" disabled>塞入当前输入框</button>
+      <button id="refreshBtn" class="secondary" style="width:72px">刷新</button>
+    </div>
+    <p class="hint">自动识别当前网页的 Prompt 输入框并填入所选格式。</p>
+  </div>
+
+  <div class="card" style="margin-bottom:4px">
+    <div class="card-title">API Key 配置</div>
+    <label for="key" style="margin-top:0">API Key (fa_...)</label>
+    <input id="key" type="password" placeholder="在 frameanno.com 顶栏钥匙图标中生成" />
+    <details>
+      <summary>高级：自定义自建服务器地址（默认无需填写）</summary>
+      <label for="url">FrameAnno 地址</label>
+      <input id="url" placeholder="https://frameanno.com" />
+    </details>
+    <button id="save" class="secondary">保存配置</button>
+  </div>
+
+  <p id="status"></p>
+  <script src="popup.js"></script>
+</body>
+</html>

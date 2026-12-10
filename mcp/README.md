@@ -54,9 +54,15 @@ npm publish --access public
 
 ## 等待与恢复约定
 
-创建后必须在 agent 对话里保留并展示 `review_url`，设备推送仅为补充。随后只调用一次 `wait_for_review`；默认总等待 10 分钟，用户提交后立即返回。超时会返回 `wait_status: timed_out`；如果 harness 取消调用，结果消息可能被 harness 丢弃，但不会删除服务端会话或批注。不要自动反复调用等待。用户可将 FrameAnno 提交成功页的「复制继续提示」发回原对话，再调用 `get_review_result(session_id)` 继续原任务。会话仍遵守项目原有保留期。
+创建后必须在 agent 对话里保留并展示 `review_url`，设备推送仅为补充。随后只调用一次 `wait_for_review`，默认总等待 10 分钟。用户提交后返回批注结果，开启自动回调时也会在剩余时间内等待本机验签。超时会返回 `wait_status: timed_out`；如果 harness 取消调用，结果消息可能被 harness 丢弃，但不会删除服务端会话或批注。不要自动反复调用等待。用户可将 FrameAnno 提交成功页的「复制继续提示」发回原对话，再调用 `get_review_result(session_id)` 继续原任务。会话仍遵守项目原有保留期。
 
 两个创建工具的 `callback_url` 和 `callback_secret` 均为可选，默认不配置。提供 URL 时必须同时提供 8–128 位密钥；本地上传透传为 `/uploads` 的 `callbackUrl` / `callbackSecret`，URL 导入使用 `/v1/sessions` 的同名 snake_case 参数。提交后服务端向公网接收端发送 HMAC-SHA256 签名 Webhook。是否能自动恢复 agent，由接收方及其 harness 决定。
+
+### 本地 MCP 自动回调
+
+安装 `cloudflared` 并加入 `PATH`，也可通过 `FRAMEANNO_CLOUDFLARED_PATH` 指定可执行文件路径。用本地 stdio MCP 调用任一创建工具时传 `auto_callback: true`，本地 MCP 会启动临时 Cloudflare Quick Tunnel，为该会话生成回调地址和签名密钥。已填写的 `callback_url` 优先使用。
+
+创建会话后，接收端最多等待 15 分钟。请在这期间保持本地 MCP 运行。`wait_for_review` 和 `get_review_result` 返回的 `local_callback_status: verified` 表示本机已验签，`pending` 表示还没收到有效回调，`expired` 表示接收期已结束，`unavailable` 表示隧道已中断。审阅提交状态单独通过 `review_status` 表示。当前进程会短期保留这些接收状态。远程 `/api/mcp` 使用调用方提供的公网回调地址。
 
 ## Harness 超时
 

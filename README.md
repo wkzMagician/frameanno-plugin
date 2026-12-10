@@ -1,6 +1,13 @@
-# FrameAnno plugin
+# FrameAnno Integrations & Plugin
 
-Public distribution of the FrameAnno **skill + MCP server**. The hosted application's frontend, backend and deployment source live in a separate private repository.
+Public distribution of FrameAnno integrations: **Agent plugin (skill + MCP)**, **ComfyUI custom node**, and **Chrome / Edge browser extension**. The hosted application's frontend, backend and deployment source live in a separate private repository.
+
+## Repository Structure
+
+- `.claude-plugin/`, `.codex-plugin/`, `skills/frameanno/` — Agent plugin manifests & skill
+- `mcp/` — `frameanno-mcp` MCP server source
+- `comfyui/` — ComfyUI custom node (`FrameAnno Video Review`)
+- `browser-extension/` — Chrome / Edge extension (`FrameAnno Bridge`)
 
 ## Claude Code
 
@@ -41,6 +48,14 @@ tool_timeout_sec = 660
 ```
 
 Remote MCP provides `list_sessions`, `create_review_session_from_url`, `wait_for_review`, `get_review_result`. It uses URLs for video input and image/mask output; it cannot upload or write local files. Credentials are validated for every HTTP request, including after revocation. No OAuth or legacy SSE endpoint is provided.
+
+## ComfyUI Custom Node
+
+Copy [`comfyui/`](comfyui/) to `ComfyUI/custom_nodes/frameanno-comfyui` and restart ComfyUI. Add the **FrameAnno Video Review (HITL)** node and configure your FrameAnno URL and API key. See [`comfyui/README.md`](comfyui/README.md).
+
+## Browser Extension (Chrome / Edge)
+
+Open `chrome://extensions/` (or `edge://extensions/`), enable **Developer mode**, and load [`browser-extension/`](browser-extension/) as an unpacked extension. See [`browser-extension/README.md`](browser-extension/README.md).
 
 ## Development
 
