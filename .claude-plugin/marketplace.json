@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "frameanno",
-      "source": "./",
+      "source": "./agent",
       "description": "Human-in-the-loop video review with FrameAnno: collect frame annotations and retrieve masks."
     }
   ]

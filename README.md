@@ -4,7 +4,7 @@ Public distribution of FrameAnno integrations: **Agent plugin (skill + MCP)**, *
 
 ## Repository Structure
 
-- `.claude-plugin/`, `.codex-plugin/`, `skills/frameanno/` — Agent plugin manifests & skill
+- `agent/` — Agent plugin manifests (`.claude-plugin/`, `.codex-plugin/`), MCP configs (`.mcp.json`, `remote.mcp.json`), and `skills/frameanno/SKILL.md`
 - `mcp/` — `frameanno-mcp` MCP server source
 - `comfyui/` — ComfyUI custom node (`FrameAnno Video Review`)
 - `browser-extension/` — Chrome / Edge extension (`FrameAnno Bridge`)
@@ -18,11 +18,11 @@ Set `FRAMEANNO_API_KEY` in the environment used to launch Claude Code (generate 
 /plugin install frameanno@frameanno-plugins
 ```
 
-The plugin includes the `frameanno` skill and starts MCP through `npx -y frameanno-mcp` (Node.js 20+). A local checkout can be tested with `claude --plugin-dir /absolute/path/to/frameanno-plugin`.
+The plugin includes the `frameanno` skill and starts MCP through `npx -y frameanno-mcp` (Node.js 20+). A local checkout can be tested with `claude --plugin-dir /absolute/path/to/frameanno-plugin/agent`.
 
 ## Codex and other clients
 
-The repository includes `.codex-plugin/plugin.json`, `.mcp.json` and `skills/frameanno/SKILL.md`. Install through a client that supports this manifest. For manual Codex setup, install the skill folder under `~/.codex/skills/frameanno` and add:
+The `agent/` directory includes `.codex-plugin/plugin.json`, `.mcp.json` and `skills/frameanno/SKILL.md`. Install through a client that supports this manifest. For manual Codex setup, install `agent/skills/frameanno` under `~/.codex/skills/frameanno` and add:
 
 ```toml
 [mcp_servers.frameanno]
