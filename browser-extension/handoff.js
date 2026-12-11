@@ -30,17 +30,19 @@ function timecode(seconds) {
   return `${minutes}:${second}.${String(ms % 1000).padStart(3, "0")}`;
 }
 
-function describeAnnotation(annotation, index, includeKeyframe) {
+function editText(comment) {
+  return (comment || "").trim()
+    .replace(/^(?:\[FrameAnno integration test\]|【FrameAnno 联调测试】)\s*/i, "");
+}
+
+function describeAnnotation(annotation) {
   const start = timecode(annotation.timestamp_sec);
-  const range = annotation.end_sec > annotation.timestamp_sec ? `${start}–${timecode(annotation.end_sec)}` : start;
-  const changes = (annotation.entities || [])
-    .filter((entity) => entity.comment?.trim())
-    .map((entity) => `${entity.label || `对象 ${entity.number}`}：${entity.comment.trim()}`);
-  if (annotation.comment?.trim()) changes.unshift(annotation.comment.trim());
+  const changes = [annotation.comment, ...(annotation.entities || []).map((entity) => entity.comment)]
+    .map(editText)
+    .filter(Boolean);
   if (!changes.length) return "";
-  const keyframe = annotation.frame_sec ?? annotation.timestamp_sec;
-  const frameLabel = includeKeyframe ? `｜参考关键帧 ${timecode(keyframe)}` : "";
-  return `${index + 1}. ${range}${frameLabel}｜${changes.join("\n")}`;
+  const time = annotation.end_sec > annotation.timestamp_sec ? `${start}–${timecode(annotation.end_sec)}` : start;
+  return `${time}  ${[...new Set(changes)].join("\n")}`;
 }
 
 export function createHandoff(session, sourceUrl, mode, nextAction = "") {
@@ -61,13 +63,11 @@ export function createHandoff(session, sourceUrl, mode, nextAction = "") {
     };
   }
 
-  const edits = (session.annotations || []).map((annotation, index) => describeAnnotation(annotation, index, platform === 2)).filter(Boolean);
-  if (!edits.length && session.prompt_text?.trim()) edits.push(session.prompt_text.trim());
-  const introductions = [
-    "编辑作为待编辑视频加入的原片。按以下时间和对象修改，保留其余内容。",
-    "按以下时间段定向修改原片，保留其余片段。",
-    "编辑原片。按以下时间定位区间或关键帧，保留其余内容。",
-  ];
+  const edits = (session.annotations || []).map(describeAnnotation).filter(Boolean);
+  if (!session.annotations && session.prompt_text?.trim()) edits.push(session.prompt_text.trim());
+  const preserve = /\p{Script=Han}/u.test(edits.join(" "))
+    ? "保留原片其他内容。"
+    : "Keep the rest of the original video unchanged.";
   const hints = [
     "把原片加入「全能参考」作为待编辑视频。已有目标参考图时，可另外添加。",
     "在视频编辑中选择原片，并用以下时间段对齐批注。",
@@ -75,7 +75,7 @@ export function createHandoff(session, sourceUrl, mode, nextAction = "") {
   ];
   return {
     label: platforms[platform]?.name || "修改现有视频",
-    prompt: edits.length ? [introductions[platform], ...edits].filter(Boolean).join("\n\n") : "",
+    prompt: edits.length ? [...edits, preserve].join("\n\n") : "",
     hint: hints[platform] || "在平台编辑器选择原片，再使用修改说明。",
   };
 }
