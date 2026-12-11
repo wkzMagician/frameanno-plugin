@@ -10,7 +10,11 @@
     .card { padding: 11px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: #101521; margin-bottom: 12px; }
     .card-title { font-size: 12px; font-weight: 600; margin: 0 0 8px; color: #e2e8f0; }
     label { display: block; font-size: 11px; color: #939fb3; margin: 8px 0 4px; }
-    input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); background: #0b0f18; color: #eef2f8; font-size: 12px; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); background: #0b0f18; color: #eef2f8; font: inherit; }
+    textarea { resize: vertical; }
+    .assets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .assets button { width: auto; margin-top: 0; }
+    .card [hidden] { display: none; }
     button { margin-top: 10px; width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(94,242,255,0.45); background: #152236; color: #f4f8ff; font-weight: 600; font-size: 12px; cursor: pointer; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { border-color: rgba(255,255,255,0.16); background: #141925; font-weight: 500; }
@@ -18,7 +22,8 @@
     .row button { margin-top: 8px; }
     details { margin-top: 8px; }
     summary { font-size: 11px; color: #939fb3; cursor: pointer; user-select: none; }
-    p#status { margin: 6px 0 0; font-size: 11px; color: #5ef2ff; min-height: 16px; }
+    p#status { position: sticky; bottom: 0; margin: 0; padding: 7px; background: #0b0e15; font-size: 12px; color: #5ef2ff; }
+    p#status:empty { display: none; }
     .hint { font-size: 11px; color: #939fb3; margin: 4px 0 0; }
   </style>
 </head>
@@ -26,19 +31,47 @@
   <h1>FrameAnno Bridge <span>frameanno.com</span></h1>
 
   <div class="card">
-    <div class="card-title">把批注结果塞回当前页输入框</div>
+    <div class="card-title">继续编辑视频</div>
+    <label for="sessionSelect">审阅会话</label>
     <select id="sessionSelect">
       <option value="">请先配置 API Key…</option>
     </select>
-    <select id="formatSelect" style="margin-top:6px">
-      <option value="prompt" selected>精简 Prompt（适合可灵 / 即梦 / Runway / Sora）</option>
-      <option value="markdown">完整 Markdown（适合 ChatGPT / Claude / Gemini）</option>
-    </select>
     <div class="row">
-      <button id="fillBtn" disabled>塞入当前输入框</button>
+      <button id="previewBtn" disabled>查看结果</button>
       <button id="refreshBtn" class="secondary" style="width:72px">刷新</button>
     </div>
-    <p class="hint">自动识别当前网页的 Prompt 输入框并填入所选格式。</p>
+    <section id="result" hidden>
+      <div class="row">
+        <button id="sourceBtn" class="secondary" hidden>回到来源页</button>
+        <button id="reviewBtn" class="secondary">打开审阅项目</button>
+      </div>
+      <label for="formatSelect">下一步</label>
+      <select id="formatSelect">
+        <option value="edit">修改这段视频</option>
+        <option value="extend">从结尾续拍</option>
+        <option value="markdown">完整 Markdown</option>
+      </select>
+      <div id="continuation" hidden>
+        <label for="nextAction">接下来发生什么</label>
+        <input id="nextAction" placeholder="例如：人物转身向门口跑去">
+      </div>
+      <p class="hint" id="handoffHint"></p>
+      <label for="prompt" id="promptLabel">修改说明</label>
+      <textarea id="prompt" rows="5"></textarea>
+      <div class="row">
+        <button id="copyBtn">复制指令</button>
+        <button id="fillBtn">追加到输入框</button>
+      </div>
+      <button id="replaceBtn" class="secondary">替换输入框内容…</button>
+      <p class="hint">请先切回平台的编辑入口，选中原片并点击目标输入框，再打开扩展。</p>
+      <details>
+        <summary>下载视频和参考素材</summary>
+        <button id="videoBtn" class="secondary">下载审阅视频</button>
+        <button id="tailBtn" class="secondary" hidden>提取尾帧</button>
+        <p class="hint">原帧可用于定位。标注图用于查看修改位置。</p>
+        <div id="assets" class="assets"></div>
+      </details>
+    </section>
   </div>
 
   <div class="card" style="margin-bottom:4px">
@@ -53,7 +86,7 @@
     <button id="save" class="secondary">保存配置</button>
   </div>
 
-  <p id="status"></p>
-  <script src="popup.js"></script>
+  <p id="status" role="status"></p>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

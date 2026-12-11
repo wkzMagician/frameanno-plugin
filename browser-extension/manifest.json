@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "FrameAnno Bridge",
-  "version": "0.1.0",
-  "description": "一键将网页中的视频（可灵、Runway、Sora、即梦等）送入 FrameAnno 进行逐帧圈画与 AI 批注。",
-  "permissions": ["storage", "tabs"],
+  "version": "0.2.1",
+  "description": "一键将网页中的视频（可灵、Runway、即梦等）送入 FrameAnno 进行逐帧圈画与 AI 批注。",
+  "permissions": ["storage", "tabs", "alarms", "downloads"],
   "host_permissions": ["<all_urls>"],
   "action": {
     "default_popup": "popup.html",
@@ -16,6 +16,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
+      "exclude_matches": ["*://*.sora.com/*", "*://*.sora.chatgpt.com/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
     }
