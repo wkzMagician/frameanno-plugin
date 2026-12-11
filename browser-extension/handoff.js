@@ -86,6 +86,15 @@ export function referenceFrames(annotations = []) {
     return [
       { url: annotation.original_image_url, label: `${frame} 原帧`, kind: "original" },
       { url: annotation.annotated_image_url, label: `${frame} 标注图`, kind: "annotated" },
+      { url: annotation.mask_image_url, label: `${frame} 黑白 Mask`, kind: "mask" },
     ].filter((asset) => asset.url);
   });
+}
+
+export function materialSlots(url) {
+  return [
+    { video: "待编辑视频", image: "全能参考图片" },
+    { video: "待编辑视频", image: "参考内容", imageType: "image/jpeg" },
+    { video: "Edit Studio 原片", image: "" },
+  ][platformIndex(url)];
 }

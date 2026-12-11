@@ -2,6 +2,70 @@
   const attached = new Map();
   let lastFocusedInput;
   let toastContainer;
+  let material;
+  let materialNotice;
+  let materialTimeout;
+
+  function clearMaterial() {
+    clearTimeout(materialTimeout);
+    materialNotice?.remove();
+    materialNotice = undefined;
+    material = undefined;
+  }
+
+  document.addEventListener("click", (event) => {
+    const input = event.target;
+    if (!material?.file || input?.tagName !== "INPUT" || input.type !== "file" || input.disabled) return;
+    if (material.pageUrl !== location.href) return clearMaterial();
+    const accepted = input.accept.toLowerCase().split(",").map((part) => part.trim()).filter(Boolean);
+    const file = material.file;
+    if (accepted.length && !accepted.some((part) => part === file.type ||
+      (part.endsWith("/*") && file.type.startsWith(part.slice(0, -1))) ||
+      (part.startsWith(".") && (file.name.endsWith(part) || (part === ".jpeg" && file.type === "image/jpeg"))))) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    clearMaterial();
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    showToast("素材已交给上传控件，请核对平台的素材缩略图或上传状态。");
+  }, true);
+
+  function stageMaterial(msg) {
+    if (msg.pageUrl !== location.href) throw new Error("页面已切换，请重新打开扩展");
+    if (msg.step === "start") {
+      if (!Number.isSafeInteger(msg.size) || msg.size < 1 || msg.size > 250 * 1024 * 1024) {
+        throw new Error("素材超过扩展可传输的大小，请下载后上传");
+      }
+      const allowedTypes = msg.kind === "image" ? ["image/png", "image/jpeg"] : msg.kind === "video" ? ["video/mp4"] : [];
+      if (!allowedTypes.includes(msg.typeOfFile)) throw new Error("不支持的素材类型");
+      clearMaterial();
+      material = { ...msg, chunks: [], received: 0 };
+      materialTimeout = setTimeout(clearMaterial, 120000);
+      return;
+    }
+    if (!material || material.transferId !== msg.transferId || material.file) throw new Error("素材传输已失效");
+    if (msg.step === "chunk") {
+      const bytes = Uint8Array.from(atob(msg.data), (char) => char.charCodeAt(0));
+      if (material.received + bytes.length > material.size) throw new Error("素材数据不完整");
+      material.chunks.push(bytes);
+      material.received += bytes.length;
+      return;
+    }
+    if (msg.step !== "ready" || material.received !== material.size) throw new Error("素材数据不完整");
+    material.file = new File(material.chunks, material.name, { type: material.typeOfFile });
+    material.chunks = [];
+    clearTimeout(materialTimeout);
+    materialTimeout = setTimeout(clearMaterial, 120000);
+    materialNotice = showToast(`素材已准备。点击平台的「${material.slot}」上传入口。`, {
+      label: "取消传入",
+      run: () => { clearMaterial(); return true; },
+      onDismiss: clearMaterial,
+    });
+  }
 
   function showToast(text, action) {
     const toast = document.createElement("div");
@@ -39,7 +103,10 @@
       dismiss.type = "button";
       dismiss.textContent = "关闭";
       dismiss.style.marginInlineStart = "5px";
-      dismiss.addEventListener("click", () => toast.remove());
+      dismiss.addEventListener("click", () => {
+        action.onDismiss?.();
+        toast.remove();
+      });
       toast.append(button, dismiss);
     }
     if (!toastContainer) {
@@ -56,6 +123,7 @@
     }
     toastContainer.append(toast);
     if (!action) setTimeout(() => toast.remove(), 4000);
+    return toast;
   }
 
   function isVisible(el) {
@@ -137,6 +205,15 @@
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "FRAMEANNO_STAGE_MATERIAL") {
+      try {
+        stageMaterial(msg);
+        sendResponse({ ok: true });
+      } catch (error) {
+        sendResponse({ ok: false, error: error.message });
+      }
+      return;
+    }
     if (msg?.type === "FRAMEANNO_REVIEW_READY") {
       showToast(`批注已完成 · ${msg.title}（${msg.count} 条）`, {
         label: "查看结果",

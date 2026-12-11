@@ -1,4 +1,4 @@
-import { createHandoff, matchesSourcePlatform, referenceFrames } from "./handoff.js";
+import { createHandoff, matchesSourcePlatform, materialSlots, referenceFrames } from "./handoff.js";
 
 const DEFAULT_URL = "https://frameanno.com";
 const byId = (id) => document.getElementById(id);
@@ -11,6 +11,7 @@ let tracked = [];
 let session;
 let review;
 let loadVersion = 0;
+let preparing = false;
 
 function setStatus(message, error = false) {
   status.style.color = error ? "#ff7a90" : "#5ef2ff";
@@ -69,6 +70,13 @@ function renderHandoff() {
   byId("promptLabel").textContent = handoff.label;
   byId("handoffHint").textContent = handoff.hint;
   prompt.value = handoff.prompt;
+  const slots = materialSlots(review?.sourceUrl);
+  const needsReference = Boolean(slots?.image && mode === "edit" && byId("locatingFrame").options.length);
+  byId("materialPanel").hidden = !slots || mode === "markdown";
+  byId("materialHint").textContent = slots ? `素材准备好后，在网页上点击对应的上传位置。视频放入「${slots.video}」。` : "";
+  byId("stageVideo").textContent = slots ? `准备${slots.video}` : "准备视频";
+  for (const id of ["locatingLabel", "locatingFrame", "stageLocator", "downloadLocator"]) byId(id).hidden = !needsReference;
+  if (needsReference) byId("stageLocator").textContent = `准备定位图 · ${slots.image}`;
   updateActions();
 }
 
@@ -89,6 +97,9 @@ async function loadResult() {
   byId("sourceBtn").hidden = !review?.sourceUrl;
   byId("nextAction").value = "";
   formatSelect.value = "edit";
+  byId("locatingFrame").replaceChildren(...(session.annotations || []).flatMap((annotation, index) =>
+    annotation.original_image_url ? [new Option(`第 ${index + 1} 条批注 · ${annotation.frame_sec ?? annotation.timestamp_sec} 秒`, String(index))] : [],
+  ));
   renderHandoff();
   const assets = referenceFrames(session.annotations).map((asset) => {
     const button = document.createElement("button");
@@ -107,14 +118,159 @@ async function copyPrompt() {
   await navigator.clipboard.writeText(prompt.value.trim());
 }
 
+async function getHandoffTab() {
+  if (sourceTab === null) return (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+  if (review?.sourceTabId === Number(sourceTab)) return chrome.tabs.get(review.sourceTabId).catch(() => null);
+  return null;
+}
+
+async function fetchMaterial(url, type) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
+  if (!response.ok) throw new Error("素材暂时无法读取，请刷新审阅结果后重试");
+  const blob = await response.blob();
+  if (!blob.size || (blob.type !== "application/octet-stream" && !blob.type.startsWith(`${type}/`))) {
+    throw new Error("素材文件格式不符合上传要求");
+  }
+  return blob;
+}
+
+async function maskBounds(url, canvas, ctx) {
+  if (!url) return null;
+  const mask = await createImageBitmap(await fetchMaterial(url, "image"));
+  try {
+    const { width, height } = canvas;
+    if (mask.width !== width || mask.height !== height) return null;
+    ctx.drawImage(mask, 0, 0);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    ctx.clearRect(0, 0, width, height);
+    let left = width, top = height, right = -1, bottom = -1;
+    for (let offset = 0; offset < data.length; offset += 4) {
+      if (data[offset] < 128 || data[offset + 3] < 128) continue;
+      const pixel = offset / 4;
+      const x = pixel % width;
+      const y = Math.floor(pixel / width);
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+    }
+    return right < 0 ? null : { x: left / width, y: top / height, width: (right - left + 1) / width, height: (bottom - top + 1) / height };
+  } finally {
+    mask.close();
+  }
+}
+
+async function createLocator(annotation, mimeType) {
+  if (!annotation?.original_image_url) throw new Error("该批注没有可用的原帧");
+  const original = await fetchMaterial(annotation.original_image_url, "image");
+  const image = await createImageBitmap(original);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("浏览器无法生成定位参考图");
+    const maskBox = await maskBounds(annotation.mask_image_url, canvas, ctx).catch(() => null);
+    const boxes = maskBox ? [maskBox] : (annotation.entities || []).map((entity) => entity.bounds).filter((bounds) =>
+      bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite),
+    );
+    if (!boxes.length) {
+      const scale = Math.max(1, 300 / Math.min(image.width, image.height));
+      canvas.width = Math.ceil(image.width * scale);
+      canvas.height = Math.ceil(image.height * scale);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    } else {
+      const left = Math.max(0, Math.floor((Math.min(...boxes.map((b) => b.x)) - 0.12) * image.width));
+      const top = Math.max(0, Math.floor((Math.min(...boxes.map((b) => b.y)) - 0.12) * image.height));
+      const right = Math.min(image.width, Math.ceil((Math.max(...boxes.map((b) => b.x + b.width)) + 0.12) * image.width));
+      const bottom = Math.min(image.height, Math.ceil((Math.max(...boxes.map((b) => b.y + b.height)) + 0.12) * image.height));
+      if (right <= left || bottom <= top) throw new Error("无法确定参考图范围");
+      const width = right - left;
+      const height = bottom - top;
+      // 全能参考 rejects images with a short edge below 300 px.
+      const scale = Math.max(1, 300 / Math.min(width, height));
+      canvas.width = Math.ceil(width * scale);
+      canvas.height = Math.ceil(height * scale);
+      ctx.drawImage(image, left, top, width, height, 0, 0, canvas.width, canvas.height);
+    }
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, mimeType, 0.95));
+    if (!blob) throw new Error("无法生成定位参考图");
+    return blob;
+  } finally {
+    image.close();
+  }
+}
+
+function locatorFilename(mime) {
+  return mime === "image/jpeg" ? "frameanno-location.jpg" : "frameanno-location.png";
+}
+
+async function downloadLocator() {
+  const annotation = session.annotations?.[Number(byId("locatingFrame").value)];
+  const mime = materialSlots(review.sourceUrl)?.imageType || "image/png";
+  const blob = await createLocator(annotation, mime);
+  const url = URL.createObjectURL(blob);
+  try {
+    await chrome.downloads.download({ url, filename: locatorFilename(mime), saveAs: true });
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+async function stageMaterial(kind) {
+  if (preparing) return;
+  const tab = await getHandoffTab();
+  const slots = materialSlots(review?.sourceUrl);
+  const slot = slots?.[kind];
+  if (!slot || !tab?.id || !matchesSourcePlatform(review.sourceUrl, tab.url)) {
+    throw new Error("请先在该平台的编辑页面打开扩展");
+  }
+  const sessionId = session.session_id;
+  const annotation = session.annotations?.[Number(byId("locatingFrame").value)];
+  const transferId = crypto.randomUUID();
+  async function send(step, extra) {
+    const result = await chrome.tabs.sendMessage(tab.id, {
+      type: "FRAMEANNO_STAGE_MATERIAL", pageUrl: tab.url, transferId, step, ...extra,
+    });
+    if (!result?.ok) throw new Error(result?.error || "网页尚未连接扩展，请刷新后再试");
+  }
+  preparing = true;
+  setStatus(`正在准备${slot}，请保持扩展窗口打开…`);
+  try {
+    const blob = kind === "video"
+      ? await fetchMaterial((await request("FRAMEANNO_GET_VIDEO", { sessionId })).url, "video")
+      : await createLocator(annotation, slots.imageType || "image/png");
+    await send("start", {
+      kind, slot, size: blob.size,
+      typeOfFile: kind === "video" ? "video/mp4" : blob.type,
+      name: kind === "video" ? "frameanno-review.mp4" : locatorFilename(blob.type),
+    });
+    // Chrome extension messages use JSON. Transfer small chunks to stay below its message size limit.
+    const chunkSize = 512 * 1024;
+    for (let offset = 0; offset < blob.size; offset += chunkSize) {
+      const part = blob.slice(offset, offset + chunkSize);
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(part);
+      });
+      await send("chunk", { data });
+    }
+    await send("ready");
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
+    window.close();
+  } finally {
+    preparing = false;
+  }
+}
+
 async function fillPrompt(replace) {
   const text = prompt.value.trim();
   if (!text) return;
-  const tab = sourceTab === null
-    ? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
-    : review?.sourceTabId === Number(sourceTab)
-      ? await chrome.tabs.get(review.sourceTabId).catch(() => null)
-      : null;
+  const tab = await getHandoffTab();
   if (formatSelect.value !== "markdown" && review?.sourceUrl && !matchesSourcePlatform(review.sourceUrl, tab?.url)) {
     await copyPrompt();
     setStatus("指令已复制。请回到来源平台，选中视频的编辑输入框后粘贴。");
@@ -217,6 +373,9 @@ prompt.addEventListener("input", updateActions);
 byId("copyBtn").addEventListener("click", run(async () => { await copyPrompt(); setStatus("指令已复制"); }));
 byId("fillBtn").addEventListener("click", run(() => fillPrompt(false)));
 byId("replaceBtn").addEventListener("click", run(() => fillPrompt(true)));
+byId("stageVideo").addEventListener("click", run(() => stageMaterial("video")));
+byId("stageLocator").addEventListener("click", run(() => stageMaterial("image")));
+byId("downloadLocator").addEventListener("click", run(downloadLocator));
 byId("sourceBtn").addEventListener("click", run(returnToSource));
 byId("reviewBtn").addEventListener("click", run(() => chrome.tabs.create({ url: session.review_url })));
 byId("videoBtn").addEventListener("click", run(async () => {
