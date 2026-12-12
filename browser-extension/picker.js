@@ -7,7 +7,7 @@
     const ownClick = Object.getOwnPropertyDescriptor(prototype, "click");
     const previous = prototype.click;
     function click(...args) {
-      if (this.type === "file" && !this.isConnected && navigator.userActivation.isActive) {
+      if (this.type === "file" && !this.isConnected) {
         const request = new MouseEvent("frameanno:picker", { relatedTarget: this, cancelable: true });
         if (!document.dispatchEvent(request)) return;
       }

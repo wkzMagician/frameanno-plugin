@@ -33,10 +33,11 @@
   }
 
   document.addEventListener("click", (event) => {
-    if (!material?.file || !event.isTrusted || event.target.type === "file") return;
+    if (!material?.file || !event.isTrusted) return;
     const label = labels[material.slot];
     const matches = event.composedPath().slice(0, 5).some(el =>
       [el.ariaLabel, el.title, el.innerText].some(text => label?.test(text?.trim())));
+
     selectedSlot = matches ? material : undefined;
     const current = selectedSlot;
     setTimeout(() => { if (selectedSlot === current) selectedSlot = undefined; }, 1500);
@@ -47,7 +48,13 @@
     const input = event.type === "frameanno:picker" ? event.relatedTarget : event.target;
     if (!material?.file || input?.tagName !== "INPUT" || input.type !== "file" || input.disabled) return;
     if (material.pageUrl !== location.href) return clearMaterial();
-    if (material.batchId && selectedSlot !== material) return;
+    if (selectedSlot !== material) {
+      if (!event.isTrusted || event.type === "frameanno:picker") return;
+      const container = input.closest?.('label,button,[role="button"],[data-upload]');
+      const label = labels[material.slot];
+      if (![input.ariaLabel, input.title, container?.ariaLabel, container?.innerText]
+        .some(text => label?.test(text?.trim()))) return;
+    }
     if (material.slot === "Edit Studio 原片" && !inEditStudio()) return;
     const accepted = input.accept.toLowerCase().split(",").map((part) => part.trim()).filter(Boolean);
     const file = material.file;
@@ -84,6 +91,23 @@
       if (!isVisible(container) && !isVisible(input)) return false;
       return [input.ariaLabel, container.ariaLabel, container.innerText].some((text) => label.test(text?.trim()));
     });
+    if (!candidates.length && location.hostname === "jimeng.jianying.com" &&
+        material.batchId && material.slot === "参考内容" && !material.pickerAttempted) {
+      const buttons = [...document.querySelectorAll(':is(button,[role="button"])[aria-label="参考内容"]')]
+        .filter(button => !button.disabled && button.ariaDisabled !== "true" && button.getAttribute("aria-busy") !== "true" && isVisible(button));
+      if (buttons.length === 1) {
+        const current = material;
+        current.pickerAttempted = true;
+        selectedSlot = current;
+        document.dispatchEvent(new Event("frameanno:arm"));
+        try {
+          buttons[0].click();
+        } finally {
+          if (selectedSlot === current) selectedSlot = undefined;
+        }
+      }
+      return;
+    }
     if (candidates.length === 1) {
       selectedSlot = material;
       supplyMaterial({ target: candidates[0], preventDefault() {}, stopImmediatePropagation() {} });
