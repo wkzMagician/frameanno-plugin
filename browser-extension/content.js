@@ -23,11 +23,12 @@
     const labels = {
       "待编辑视频": /^(待编辑视频|编辑视频|上传待编辑视频|Base video|Edit video)$/i,
       "全能参考图片": /^(全能参考图片|全能参考|参考图片|Reference image)$/i,
-      "参考内容": /^(参考内容|Reference content)$/i,
-      "Edit Studio 原片": /^(Upload video|Select video|上传视频)$/i,
+      "从本地上传": /^从本地上传$/,
+    "参考内容": /^(上传参考内容|参考内容|Reference content)$/i,
+      "Runway 原片": /^(Add Source Video|Upload video|Select video|上传视频)$/i,
     };
   function inEditStudio() {
-    return /edit-studio/i.test(location.pathname) ||
+    return Boolean(document.querySelector('button[aria-label="Add Source Video"]')) || /edit-studio/i.test(location.pathname) ||
       [...document.querySelectorAll('h1,h2,[aria-selected="true"],[aria-current="page"]')]
         .some(el => isVisible(el) && /^edit studio$/i.test(el.innerText.trim()));
   }
@@ -55,10 +56,10 @@
       if (![input.ariaLabel, input.title, container?.ariaLabel, container?.innerText]
         .some(text => label?.test(text?.trim()))) return;
     }
-    if (material.slot === "Edit Studio 原片" && !inEditStudio()) return;
+    if (material.slot === "Runway 原片" && !inEditStudio()) return;
     const accepted = input.accept.toLowerCase().split(",").map((part) => part.trim()).filter(Boolean);
     const file = material.file;
-    if (accepted.length && !accepted.some((part) => part === file.type ||
+    if (accepted.length && !accepted.some((part) => part === file.type || (part === "image/jpg" && file.type === "image/jpeg") ||
       (part.endsWith("/*") && file.type.startsWith(part.slice(0, -1))) ||
       (part.startsWith(".") && (file.name.endsWith(part) || (part === ".jpeg" && file.type === "image/jpeg"))))) return;
 
@@ -68,10 +69,12 @@
     transfer.items.add(file);
     input.files = transfer.files;
     if (material.name === "frameanno-review.mp4") showToast("原片不可用，已使用 FrameAnno 转码审阅版。");
+    const deferred = material.deferred;
     const next = pending.shift();
     clearMaterial();
     input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    if (deferred) return waitForEditor(deferred, next);
     if (next) {
       material = next;
       queueMicrotask(() => { if (material === next) offerMaterial(); });
@@ -80,10 +83,21 @@
     showToast("素材已交给上传控件，请核对平台的素材缩略图或上传状态。");
   }
 
+  function dropFiles(target, files) {
+    const dataTransfer = new DataTransfer();
+    for (const file of files) dataTransfer.items.add(file);
+    const options = { dataTransfer, bubbles: true, cancelable: true };
+    target.dispatchEvent(new DragEvent("dragenter", options));
+    const allowed = !target.dispatchEvent(new DragEvent("dragover", options));
+    if (allowed && !target.dispatchEvent(new DragEvent("drop", options))) return true;
+    target.dispatchEvent(new DragEvent("dragleave", options));
+    return false;
+  }
+
   function matchUpload() {
     const label = labels[material.slot];
     if (!label) return;
-    if (material.slot === "Edit Studio 原片" && !inEditStudio()) return;
+    if (material.slot === "Runway 原片" && !inEditStudio()) return;
     const candidates = [...(document.querySelectorAll?.('input[type="file"]') || [])].filter((input) => {
       if (input.disabled || input.files.length || !input.accept) return false;
       const container = input.closest('label,button,[role="button"],[data-upload]') || input.parentElement;
@@ -92,18 +106,26 @@
       return [input.ariaLabel, container.ariaLabel, container.innerText].some((text) => label.test(text?.trim()));
     });
     if (!candidates.length && location.hostname === "jimeng.jianying.com" &&
-        material.batchId && material.slot === "参考内容" && !material.pickerAttempted) {
-      const buttons = [...document.querySelectorAll(':is(button,[role="button"])[aria-label="参考内容"]')]
-        .filter(button => !button.disabled && button.ariaDisabled !== "true" && button.getAttribute("aria-busy") !== "true" && isVisible(button));
+        material.batchId && ["从本地上传", "参考内容"].includes(material.slot) && !material.pickerAttempted) {
+      const selector = smartEdit() ? 'button,[role="button"]' : ':is(button,[role="button"])[aria-label="参考内容"]';
+      const buttons = [...document.querySelectorAll(selector)]
+        .filter(button => !smartEdit() || label.test(button.ariaLabel || button.innerText?.trim()))
+        .filter(button => !button.disabled && button.ariaDisabled !== "true" && button.getAttribute("aria-busy") !== "true" && isVisible(button, 16));
       if (buttons.length === 1) {
         const current = material;
         current.pickerAttempted = true;
+        if (smartEdit() && current.slot === "参考内容") {
+          if (dropFiles(buttons[0], [current.file])) {
+            clearMaterial();
+            return showToast("已向即梦发送定位图，请核对缩略图");
+          }
+        }
         selectedSlot = current;
         document.dispatchEvent(new Event("frameanno:arm"));
         try {
           buttons[0].click();
         } finally {
-          if (selectedSlot === current) selectedSlot = undefined;
+          setTimeout(() => { if (selectedSlot === current) selectedSlot = undefined; }, 1000);
         }
       }
       return;
@@ -232,14 +254,14 @@
     return toast;
   }
 
-  function isVisible(el) {
+  function isVisible(el, minWidth = 40) {
     if (!el || !el.isConnected) return false;
     const style = window.getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) {
       return false;
     }
     const r = el.getBoundingClientRect();
-    return r.width >= 40 && r.height >= 20;
+    return r.width >= minWidth && r.height >= 20;
   }
 
   function isEditable(el) {
@@ -310,6 +332,63 @@
     }, 1400);
   }
 
+  function smartEdit() {
+    return location.hostname === "jimeng.jianying.com" && /[?&](tool_key=smart_edit|toolId=23143234595852)(&|$)/.test(location.href);
+  }
+
+  function smartButton(name) {
+    return [...document.querySelectorAll('button,[role="button"]')].find(button =>
+      (button.ariaLabel || button.innerText?.trim()) === name && isVisible(button, 16));
+  }
+
+  function smartEditor() {
+    let parent = smartButton("上传参考内容")?.parentElement;
+    while (parent && parent !== document.body) {
+      const editors = [...parent.querySelectorAll('textarea,[contenteditable="true"],[contenteditable="plaintext-only"]')]
+        .filter(el => isEditable(el) && isVisible(el) && !/搜索|search/i.test(`${el.placeholder} ${el.ariaLabel}`));
+      if (editors.length) return editors.length === 1 ? editors[0] : undefined;
+      parent = parent.parentElement;
+    }
+  }
+
+  function waitForEditor(msg, next) {
+    const waiting = { batchId: msg.batchId };
+    const upload = smartButton("从本地上传");
+    material = waiting;
+    const check = () => {
+      if (material !== waiting) return;
+      if (location.href !== msg.pageUrl) return clearMaterial();
+      const editor = smartEditor();
+      if (!editor) {
+        const retry = smartButton("从本地上传");
+        if (retry && retry !== upload) {
+          clearMaterial();
+          showToast("即梦已返回上传页，请检查视频后重新应用修改。");
+        }
+        return;
+      }
+      uploadObserver.disconnect();
+      fillEditable(editor, msg.text, false).then(() => {
+        if (material !== waiting) return;
+        clearMaterial();
+        if (!next) return showToast("已填入智能编辑指令");
+        material = next;
+        offerMaterial();
+      }).catch(() => {
+        if (material !== waiting) return;
+        clearMaterial();
+        showToast("即梦未保留指令，请重新应用修改");
+      });
+    };
+    uploadObserver = new MutationObserver(check);
+    uploadObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+    materialTimeout = setTimeout(() => {
+      clearMaterial();
+      showToast("等待即梦编辑器超时，请检查视频上传状态后重新应用修改");
+    }, 120000);
+    check();
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "FRAMEANNO_CANCEL_BATCH" && msg.batchId) {
       if (material?.batchId === msg.batchId || pending[0]?.batchId === msg.batchId) clearMaterial();
@@ -339,11 +418,26 @@
       return;
     }
     let target = lastFocusedInput || document.activeElement;
-    if (msg.autoPrompt) {
+    if (smartEdit() && msg.pageUrl === location.href && msg.batchId && smartButton("从本地上传")) {
+      material = pending.shift();
+      material.slot = "从本地上传";
+      material.deferred = msg;
+      offerMaterial();
+      sendResponse({ ok: true });
+      return;
+    }
+    if (smartEdit() && msg.trim) {
+      sendResponse({ ok: false, error: "请返回即梦智能编辑上传页，以便载入与批注时间对应的片段。" });
+      return;
+    }
+    if (smartEdit() && msg.autoPrompt) {
+      target = smartEditor();
+      if (target && msg.batchId && pending[0]?.kind === "video") pending.shift();
+    } else if (msg.autoPrompt) {
       const editors = [...document.querySelectorAll('textarea,[contenteditable="true"],[contenteditable="plaintext-only"]')];
       const prompts = editors.filter((editor) => {
         if (!isEditable(editor) || !isVisible(editor)) return false;
-        const hints = [editor.ariaLabel, editor.placeholder, editor.dataset.placeholder, editor.getAttribute("aria-placeholder")].join(" ");
+        const hints = [editor.ariaLabel, editor.placeholder, editor.dataset.placeholder, editor.getAttribute("aria-placeholder"), editor.getAttribute("aria-label")].join(" ");
         return /提示词|描述.*(?:画面|视频|修改|想要|创意)|prompt|describe.*(?:video|scene|edit)/i.test(hints);
       });
       const selected = prompts.includes(target) || (!prompts.length && editors.includes(target) && !/搜索|search/i.test([target.placeholder, target.ariaLabel, target.dataset.placeholder].join(" "))) ? target : undefined;
@@ -357,8 +451,51 @@
     const alreadyApplied = msg.batchId && existing.trimEnd().endsWith(msg.text);
     const write = alreadyApplied ? Promise.resolve() : fillEditable(target, msg.text, msg.replace === true);
     write
-      .then(() => {
+      .then(async () => {
         if (msg.batchId && pending[0]?.batchId === msg.batchId) {
+          const omni = /(^|\.)(klingai\.com|kling\.ai|klingai\.kuaishou\.com)$/.test(location.hostname)
+            && [...document.querySelectorAll('button,[role="button"]')].some(button =>
+              isVisible(button) && /^(全能参考|Omni Reference)$/i.test(button.innerText.trim()));
+          const sourceButton = pending[0].slot === "Runway 原片" && (smartButton("Add Source Video") || smartButton("Source Video"));
+          if (sourceButton && dropFiles(sourceButton, [pending[0].file])) {
+            clearMaterial();
+            showToast("已向 Runway 发送视频和指令，请核对 Source Video");
+            sendResponse({ ok: true });
+            return;
+          }
+          const countSlots = () => [...document.querySelectorAll('button,[role="button"]')]
+            .filter(button => /^(替换|Replace)$/i.test(button.ariaLabel || button.innerText?.trim())).length;
+          const initialSlots = omni ? countSlots() : 0;
+          if (omni && dropFiles(target, [pending[0].file])) {
+            const image = pending[1];
+            if (image) {
+              for (let attempt = 0; attempt < 24 && countSlots() <= initialSlots; attempt++) {
+                await new Promise(resolve => setTimeout(resolve, 350));
+              }
+              if (pending[1] !== image || location.href !== msg.pageUrl) {
+                sendResponse({ ok: false, error: "页面或素材已切换" });
+                return;
+              }
+              if (countSlots() <= initialSlots) {
+                material = pending.shift();
+                offerMaterial();
+                showToast("可灵尚未显示新素材，请核对视频上传状态。若已上传，请单独添加定位图。");
+                sendResponse({ ok: true });
+                return;
+              }
+              if (!target.isConnected || !dropFiles(target, [image.file])) {
+                pending.shift();
+                material = pending.shift();
+                offerMaterial();
+                sendResponse({ ok: true });
+                return;
+              }
+            }
+            clearMaterial();
+            showToast("已向可灵发送素材和指令，请核对参考区");
+            sendResponse({ ok: true });
+            return;
+          }
           material = pending.shift();
           offerMaterial();
         } else {
@@ -384,7 +521,7 @@
         const rect = video.getBoundingClientRect();
         const visible = video.isConnected && isVisible(video) && rect.width >= 160 && rect.height >= 90
           && rect.right > 0 && rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
-        btn.hidden = !visible;
+        btn.hidden = !visible || (smartEdit() && !getVideoSource(video));
         if (!visible) continue;
         const src = getVideoSource(video);
         const label = !src ? "视频需手动上传" : btn.dataset.imported ? "打开 FrameAnno 项目" : "导入 FrameAnno";

@@ -1,4 +1,4 @@
-import { createHandoff, matchesSourcePlatform, materialSlots, referenceFrames } from "./handoff.js";
+import { editWindow, shiftEditTimes, createHandoff, matchesSourcePlatform, materialSlots, referenceFrames } from "./handoff.js";
 
 const DEFAULT_URL = "https://frameanno.com";
 const byId = (id) => document.getElementById(id);
@@ -241,6 +241,26 @@ async function prepareVideo(sessionId) {
   return { blob: await fetchMaterial(media.url, "video"), name: "frameanno-review.mp4" };
 }
 
+async function fitSmartEdit(video, batch, limit) {
+  const { Input, MP4, BlobSource, Output, Mp4OutputFormat, BufferTarget, Conversion } = await import("./mediabunny.mjs");
+  const input = new Input({ formats: [MP4], source: new BlobSource(video.blob) });
+  try {
+    const trim = editWindow(session.annotations, await input.computeDuration(), limit);
+    if (!trim) return;
+    setStatus(`正在按 ${limit} 秒适配窗口截取 ${trim.start.toFixed(2)}–${trim.end.toFixed(2)} 秒，请保持窗口打开…`);
+    const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+    const conversion = await Conversion.init({ input, output, trim, tracks: "primary" });
+    if (!conversion.isValid || conversion.discardedTracks.some(({ track }) => track.isVideoTrack() || track.isAudioTrack())) {
+      throw new Error("浏览器无法完整保留片段的音视频轨道，请使用支持 H.264 和 AAC 的 Chrome。");
+    }
+    await conversion.execute();
+    video.blob = new Blob([output.target.buffer], { type: "video/mp4" });
+    batch.trim = trim;
+  } finally {
+    input.dispose();
+  }
+}
+
 async function stageMaterial(kind, batch) {
   if (preparing && !batch) return;
   const tab = batch?.tab || await getHandoffTab();
@@ -262,6 +282,10 @@ async function stageMaterial(kind, batch) {
   setStatus(`正在准备${slot}，请保持扩展窗口打开…`);
   try {
     const video = kind === "video" ? await prepareVideo(sessionId) : null;
+    if (video && batch && new URL(tab.url).hostname === "jimeng.jianying.com" &&
+        /[?&](tool_key=smart_edit|toolId=23143234595852)(&|$)/.test(tab.url)) {
+      await fitSmartEdit(video, batch, 30);
+    }
     const blob = video?.blob ?? await createLocator(annotation, slots.imageType || "image/png");
     await send("start", {
       kind, slot, size: blob.size, batchId: batch?.id,
@@ -301,11 +325,11 @@ async function applyChanges() {
     if (!tab?.id || !matchesSourcePlatform(review.sourceUrl, tab.url)) throw new Error("请先打开来源平台编辑页");
     batch = { tab, id: crypto.randomUUID() };
     await stageMaterial("video", batch);
-    let text = prompt.value.trim();
+    let text = shiftEditTimes(prompt.value.trim(), batch.trim?.start ?? 0);
     if (!byId("stageLocator").hidden) {
       await stageMaterial("image", batch);
       const frame = session.annotations[Number(byId("locatingFrame").value)];
-      const seconds = Number(frame.frame_sec ?? frame.timestamp_sec);
+      const seconds = Number((Number(frame.frame_sec ?? frame.timestamp_sec) - (batch.trim?.start ?? 0)).toFixed(3));
       const timed = Number.isFinite(seconds);
       const guidance = /\p{Script=Han}/u.test(text)
         ? `参考图仅用于定位${timed ? `第 ${seconds} 秒的` : ""}修改区域，保持原视频构图。`
@@ -314,7 +338,7 @@ async function applyChanges() {
     }
     const result = await chrome.tabs.sendMessage(tab.id, {
       type: "FRAMEANNO_FILL_INPUT", pageUrl: tab.url, autoPrompt: true,
-      batchId: batch.id, text, replace: false,
+      batchId: batch.id, trim: batch.trim, text, replace: false,
     });
     if (!result?.ok) throw new Error(result?.error || "请点击平台的提示词输入框，再应用修改");
     await chrome.tabs.update(tab.id, { active: true });

@@ -1,7 +1,7 @@
 const platforms = [
   { hosts: ["klingai.com", "kling.ai", "klingai.kuaishou.com"], name: "可灵 · 全能参考" },
   { hosts: ["jimeng.jianying.com", "dreamina.capcut.com"], name: "即梦 · Seedance" },
-  { hosts: ["runway.com", "runwayml.com"], name: "Runway · Edit Studio" },
+  { hosts: ["runway.com", "runwayml.com"], name: "Runway · 视频编辑" },
 ];
 
 function platformIndex(url) {
@@ -71,7 +71,7 @@ export function createHandoff(session, sourceUrl, mode, nextAction = "") {
   const hints = [
     "把原片加入「全能参考」作为待编辑视频。已有目标参考图时，可另外添加。",
     "在视频编辑中选择原片，并用以下时间段对齐批注。",
-    "在 Edit Studio 选择原片。可用批注截图时间定位关键帧，再加入已编辑好的目标帧。",
+    "在 FLUX Video Edit 使用 Source Video，或在 Edit Studio 选择原片并设置目标关键帧。",
   ];
   return {
     label: platforms[platform]?.name || "修改现有视频",
@@ -95,6 +95,29 @@ export function materialSlots(url) {
   return [
     { video: "待编辑视频", image: "全能参考图片" },
     { video: "待编辑视频", image: "参考内容", imageType: "image/jpeg" },
-    { video: "Edit Studio 原片", image: "" },
+    { video: "Runway 原片", image: "" },
   ][platformIndex(url)];
+}
+
+// Leave room for the final video frame and AAC packet at the platform boundary.
+export function editWindow(annotations, duration, limit) {
+  if (duration <= limit) return null;
+  const times = annotations.flatMap(a => [a.timestamp_sec, a.frame_sec, a.end_sec])
+    .filter(value => value != null).map(Number);
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  const length = limit - 0.5;
+  if (!Number.isFinite(first) || first < 0 || last > duration || last - first >= length) {
+    throw new Error(`批注跨度超出可编辑范围，请分段提交每组不超过 ${length} 秒的批注。`);
+  }
+  const start = Math.max(0, Math.min(duration - length, (first + last - length) / 2));
+  return { start, end: start + length };
+}
+
+export function shiftEditTimes(text, start) {
+  return text.replace(/^(\d+):(\d{2}\.\d{3})(?:–(\d+):(\d{2}\.\d{3}))?/gm,
+    (_, minutes, seconds, endMinutes, endSeconds) => {
+      const shift = (m, s) => timecode(Number(m) * 60 + Number(s) - start);
+      return shift(minutes, seconds) + (endMinutes ? `–${shift(endMinutes, endSeconds)}` : "");
+    });
 }
