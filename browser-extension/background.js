@@ -170,6 +170,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         method: "POST",
         body: { parts },
       });
+      if (blob.type === "video/mp4" && blob.size <= 250 * 1024 * 1024) {
+        // Keep signed source URLs out of persistent review records.
+        try {
+          const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+          await chrome.storage.session.set({
+            ["original:" + started.projectId]: { url: msg.url, size: blob.size, digest: [...new Uint8Array(digest)] },
+          });
+        } catch {
+          // The completed review remains usable through its playback file.
+        }
+      }
       await chrome.storage.local.set({
         lastImportedSessionId: started.projectId,
         [REVIEW_KEY + started.projectId]: {

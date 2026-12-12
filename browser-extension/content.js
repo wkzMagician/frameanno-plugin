@@ -3,20 +3,52 @@
   let lastFocusedInput;
   let toastContainer;
   let material;
+  const pending = [];
   let materialNotice;
   let materialTimeout;
 
+  let uploadObserver;
+  let selectedSlot;
   function clearMaterial() {
+    uploadObserver?.disconnect();
+    selectedSlot = undefined;
+    pending.length = 0;
+    if (location.hostname === "jimeng.jianying.com") document.dispatchEvent(new Event("frameanno:disarm"));
     clearTimeout(materialTimeout);
     materialNotice?.remove();
     materialNotice = undefined;
     material = undefined;
   }
 
+    const labels = {
+      "待编辑视频": /^(待编辑视频|编辑视频|上传待编辑视频|Base video|Edit video)$/i,
+      "全能参考图片": /^(全能参考图片|全能参考|参考图片|Reference image)$/i,
+      "参考内容": /^(参考内容|Reference content)$/i,
+      "Edit Studio 原片": /^(Upload video|Select video|上传视频)$/i,
+    };
+  function inEditStudio() {
+    return /edit-studio/i.test(location.pathname) ||
+      [...document.querySelectorAll('h1,h2,[aria-selected="true"],[aria-current="page"]')]
+        .some(el => isVisible(el) && /^edit studio$/i.test(el.innerText.trim()));
+  }
+
   document.addEventListener("click", (event) => {
-    const input = event.target;
+    if (!material?.file || !event.isTrusted || event.target.type === "file") return;
+    const label = labels[material.slot];
+    const matches = event.composedPath().slice(0, 5).some(el =>
+      [el.ariaLabel, el.title, el.innerText].some(text => label?.test(text?.trim())));
+    selectedSlot = matches ? material : undefined;
+    const current = selectedSlot;
+    setTimeout(() => { if (selectedSlot === current) selectedSlot = undefined; }, 1500);
+  }, true);
+  document.addEventListener("frameanno:picker", supplyMaterial, true);
+  document.addEventListener("click", supplyMaterial, true);
+  function supplyMaterial(event) {
+    const input = event.type === "frameanno:picker" ? event.relatedTarget : event.target;
     if (!material?.file || input?.tagName !== "INPUT" || input.type !== "file" || input.disabled) return;
     if (material.pageUrl !== location.href) return clearMaterial();
+    if (material.batchId && selectedSlot !== material) return;
+    if (material.slot === "Edit Studio 原片" && !inEditStudio()) return;
     const accepted = input.accept.toLowerCase().split(",").map((part) => part.trim()).filter(Boolean);
     const file = material.file;
     if (accepted.length && !accepted.some((part) => part === file.type ||
@@ -28,11 +60,36 @@
     const transfer = new DataTransfer();
     transfer.items.add(file);
     input.files = transfer.files;
+    if (material.name === "frameanno-review.mp4") showToast("原片不可用，已使用 FrameAnno 转码审阅版。");
+    const next = pending.shift();
     clearMaterial();
     input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    if (next) {
+      material = next;
+      queueMicrotask(() => { if (material === next) offerMaterial(); });
+      return;
+    }
     showToast("素材已交给上传控件，请核对平台的素材缩略图或上传状态。");
-  }, true);
+  }
+
+  function matchUpload() {
+    const label = labels[material.slot];
+    if (!label) return;
+    if (material.slot === "Edit Studio 原片" && !inEditStudio()) return;
+    const candidates = [...(document.querySelectorAll?.('input[type="file"]') || [])].filter((input) => {
+      if (input.disabled || input.files.length || !input.accept) return false;
+      const container = input.closest('label,button,[role="button"],[data-upload]') || input.parentElement;
+      if (!container?.getClientRects().length || container.querySelectorAll('input[type="file"]').length !== 1) return false;
+      if (!isVisible(container) && !isVisible(input)) return false;
+      return [input.ariaLabel, container.ariaLabel, container.innerText].some((text) => label.test(text?.trim()));
+    });
+    if (candidates.length === 1) {
+      selectedSlot = material;
+      supplyMaterial({ target: candidates[0], preventDefault() {}, stopImmediatePropagation() {} });
+      selectedSlot = undefined;
+    }
+  }
 
   function stageMaterial(msg) {
     if (msg.pageUrl !== location.href) throw new Error("页面已切换，请重新打开扩展");
@@ -42,7 +99,12 @@
       }
       const allowedTypes = msg.kind === "image" ? ["image/png", "image/jpeg"] : msg.kind === "video" ? ["video/mp4"] : [];
       if (!allowedTypes.includes(msg.typeOfFile)) throw new Error("不支持的素材类型");
-      clearMaterial();
+      if (msg.batchId && msg.kind === "image") {
+        if (pending.length !== 1 || pending[0].batchId !== msg.batchId) throw new Error("视频准备已过期，请重试");
+        clearTimeout(materialTimeout);
+      } else {
+        clearMaterial();
+      }
       material = { ...msg, chunks: [], received: 0 };
       materialTimeout = setTimeout(clearMaterial, 120000);
       return;
@@ -58,6 +120,26 @@
     if (msg.step !== "ready" || material.received !== material.size) throw new Error("素材数据不完整");
     material.file = new File(material.chunks, material.name, { type: material.typeOfFile });
     material.chunks = [];
+    if (material.batchId) {
+      pending.push(material);
+      material = undefined;
+      return;
+    }
+    offerMaterial();
+  }
+
+  function offerMaterial() {
+    if (material.pageUrl !== location.href) return clearMaterial();
+    const offered = material;
+    matchUpload();
+    if (material !== offered) return;
+    if (material.batchId) {
+      uploadObserver = new MutationObserver(() => {
+        if (material?.file && material.pageUrl === location.href) matchUpload();
+      });
+      uploadObserver.observe(document.documentElement, { childList: true, subtree: true });
+    }
+    if (location.hostname === "jimeng.jianying.com") document.dispatchEvent(new Event("frameanno:arm"));
     clearTimeout(materialTimeout);
     materialTimeout = setTimeout(clearMaterial, 120000);
     materialNotice = showToast(`素材已准备。点击平台的「${material.slot}」上传入口。`, {
@@ -205,6 +287,11 @@
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "FRAMEANNO_CANCEL_BATCH" && msg.batchId) {
+      if (material?.batchId === msg.batchId || pending[0]?.batchId === msg.batchId) clearMaterial();
+      sendResponse({ ok: true });
+      return;
+    }
     if (msg?.type === "FRAMEANNO_STAGE_MATERIAL") {
       try {
         stageMaterial(msg);
@@ -223,14 +310,36 @@
       return;
     }
     if (msg?.type !== "FRAMEANNO_FILL_INPUT") return;
-    const target = lastFocusedInput || document.activeElement;
+    if (msg.batchId && pending[0]?.batchId !== msg.batchId) {
+      sendResponse({ ok: false, error: "素材已过期，请重新应用" });
+      return;
+    }
+    let target = lastFocusedInput || document.activeElement;
+    if (msg.autoPrompt) {
+      const editors = [...document.querySelectorAll('textarea,[contenteditable="true"],[contenteditable="plaintext-only"]')];
+      const prompts = editors.filter((editor) => {
+        if (!isEditable(editor) || !isVisible(editor)) return false;
+        const hints = [editor.ariaLabel, editor.placeholder, editor.dataset.placeholder, editor.getAttribute("aria-placeholder")].join(" ");
+        return /提示词|描述.*(?:画面|视频|修改|想要|创意)|prompt|describe.*(?:video|scene|edit)/i.test(hints);
+      });
+      const selected = prompts.includes(target) || (!prompts.length && editors.includes(target) && !/搜索|search/i.test([target.placeholder, target.ariaLabel, target.dataset.placeholder].join(" "))) ? target : undefined;
+      target = prompts.length === 1 ? prompts[0] : selected;
+    }
     if (msg.pageUrl !== location.href || !isEditable(target) || !isVisible(target)) {
       sendResponse({ ok: false });
       return;
     }
-    fillEditable(target, msg.text, msg.replace === true)
+    const existing = target.value ?? target.innerText ?? "";
+    const alreadyApplied = msg.batchId && existing.trimEnd().endsWith(msg.text);
+    const write = alreadyApplied ? Promise.resolve() : fillEditable(target, msg.text, msg.replace === true);
+    write
       .then(() => {
-        showToast("FrameAnno 批注已填入输入框");
+        if (msg.batchId && pending[0]?.batchId === msg.batchId) {
+          material = pending.shift();
+          offerMaterial();
+        } else {
+          showToast("FrameAnno 批注已填入输入框");
+        }
         sendResponse({ ok: true });
       })
       .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));

@@ -73,7 +73,9 @@ function renderHandoff() {
   const slots = materialSlots(review?.sourceUrl);
   const needsReference = Boolean(slots?.image && mode === "edit" && byId("locatingFrame").options.length);
   byId("materialPanel").hidden = !slots || mode === "markdown";
-  byId("materialHint").textContent = slots ? `素材准备好后，在网页上点击对应的上传位置。视频放入「${slots.video}」。` : "";
+  byId("applyBtn").hidden = !slots || mode !== "edit";
+  byId("applyBtn").textContent = needsReference ? "应用修改 · 指令、视频和定位图" : "应用修改 · 指令和视频";
+  byId("materialHint").textContent = slots ? `自动匹配上传位置。若网页提示选择入口，请点击对应位置。视频放入「${slots.video}」。` : "";
   byId("stageVideo").textContent = slots ? `准备${slots.video}` : "准备视频";
   for (const id of ["locatingLabel", "locatingFrame", "stageLocator", "downloadLocator"]) byId(id).hidden = !needsReference;
   if (needsReference) byId("stageLocator").textContent = `准备定位图 · ${slots.image}`;
@@ -82,6 +84,7 @@ function renderHandoff() {
 
 function updateActions() {
   const empty = !prompt.value.trim();
+  byId("applyBtn").disabled = empty || preparing;
   for (const id of ["copyBtn", "fillBtn", "replaceBtn"]) byId(id).disabled = empty;
 }
 
@@ -218,9 +221,29 @@ async function downloadLocator() {
   }
 }
 
-async function stageMaterial(kind) {
-  if (preparing) return;
-  const tab = await getHandoffTab();
+async function prepareVideo(sessionId) {
+  const key = "original:" + sessionId;
+  const original = (await chrome.storage.session.get(key))[key];
+  if (original) {
+    try {
+      const blob = await fetchMaterial(original.url, "video");
+      if (blob.size === original.size && blob.type === "video/mp4") {
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+        if (digest.every((byte, index) => byte === original.digest[index])) {
+          return { blob, name: "frameanno-original.mp4" };
+        }
+      }
+    } catch {
+      // Signed links can expire before the review is submitted.
+    }
+  }
+  const media = await request("FRAMEANNO_GET_VIDEO", { sessionId });
+  return { blob: await fetchMaterial(media.url, "video"), name: "frameanno-review.mp4" };
+}
+
+async function stageMaterial(kind, batch) {
+  if (preparing && !batch) return;
+  const tab = batch?.tab || await getHandoffTab();
   const slots = materialSlots(review?.sourceUrl);
   const slot = slots?.[kind];
   if (!slot || !tab?.id || !matchesSourcePlatform(review.sourceUrl, tab.url)) {
@@ -238,13 +261,12 @@ async function stageMaterial(kind) {
   preparing = true;
   setStatus(`正在准备${slot}，请保持扩展窗口打开…`);
   try {
-    const blob = kind === "video"
-      ? await fetchMaterial((await request("FRAMEANNO_GET_VIDEO", { sessionId })).url, "video")
-      : await createLocator(annotation, slots.imageType || "image/png");
+    const video = kind === "video" ? await prepareVideo(sessionId) : null;
+    const blob = video?.blob ?? await createLocator(annotation, slots.imageType || "image/png");
     await send("start", {
-      kind, slot, size: blob.size,
+      kind, slot, size: blob.size, batchId: batch?.id,
       typeOfFile: kind === "video" ? "video/mp4" : blob.type,
-      name: kind === "video" ? "frameanno-review.mp4" : locatorFilename(blob.type),
+      name: video?.name ?? locatorFilename(blob.type),
     });
     // Chrome extension messages use JSON. Transfer small chunks to stay below its message size limit.
     const chunkSize = 512 * 1024;
@@ -259,11 +281,54 @@ async function stageMaterial(kind) {
       await send("chunk", { data });
     }
     await send("ready");
+    if (batch) return;
     await chrome.tabs.update(tab.id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true });
     window.close();
   } finally {
+    if (!batch) preparing = false;
+  }
+}
+
+async function applyChanges() {
+  if (preparing) return;
+  preparing = true;
+  const controls = [...document.querySelectorAll("button,select,textarea")].filter(control => !control.disabled);
+  controls.forEach(control => { control.disabled = true; });
+  let batch;
+  try {
+    const tab = await getHandoffTab();
+    if (!tab?.id || !matchesSourcePlatform(review.sourceUrl, tab.url)) throw new Error("请先打开来源平台编辑页");
+    batch = { tab, id: crypto.randomUUID() };
+    await stageMaterial("video", batch);
+    let text = prompt.value.trim();
+    if (!byId("stageLocator").hidden) {
+      await stageMaterial("image", batch);
+      const frame = session.annotations[Number(byId("locatingFrame").value)];
+      const seconds = Number(frame.frame_sec ?? frame.timestamp_sec);
+      const timed = Number.isFinite(seconds);
+      const guidance = /\p{Script=Han}/u.test(text)
+        ? `参考图仅用于定位${timed ? `第 ${seconds} 秒的` : ""}修改区域，保持原视频构图。`
+        : `Use the reference image only to locate the edit${timed ? ` at ${seconds}s` : ""}. Preserve the original framing.`;
+      text += `\n\n${guidance}`;
+    }
+    const result = await chrome.tabs.sendMessage(tab.id, {
+      type: "FRAMEANNO_FILL_INPUT", pageUrl: tab.url, autoPrompt: true,
+      batchId: batch.id, text, replace: false,
+    });
+    if (!result?.ok) throw new Error(result?.error || "请点击平台的提示词输入框，再应用修改");
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
+    window.close();
+  } catch (error) {
+    if (batch) await chrome.tabs.sendMessage(batch.tab.id, {
+      type: "FRAMEANNO_CANCEL_BATCH", batchId: batch.id,
+    }).catch(() => {});
+    throw error;
+  } finally {
     preparing = false;
+    controls.forEach(control => { control.disabled = false; });
+    updateActions();
   }
 }
 
@@ -281,6 +346,7 @@ async function fillPrompt(replace) {
   try {
     result = tab?.id && await chrome.tabs.sendMessage(tab.id, {
       type: "FRAMEANNO_FILL_INPUT",
+      autoPrompt: !replace && formatSelect.value !== "markdown" && Boolean(materialSlots(review?.sourceUrl)),
       pageUrl: tab.url,
       text,
       replace,
@@ -371,6 +437,7 @@ formatSelect.addEventListener("change", renderHandoff);
 byId("nextAction").addEventListener("input", renderHandoff);
 prompt.addEventListener("input", updateActions);
 byId("copyBtn").addEventListener("click", run(async () => { await copyPrompt(); setStatus("指令已复制"); }));
+byId("applyBtn").addEventListener("click", run(applyChanges));
 byId("fillBtn").addEventListener("click", run(() => fillPrompt(false)));
 byId("replaceBtn").addEventListener("click", run(() => fillPrompt(true)));
 byId("stageVideo").addEventListener("click", run(() => stageMaterial("video")));
