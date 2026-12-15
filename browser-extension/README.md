@@ -1,31 +1,9 @@
-# FrameAnno Browser Extension (Chrome / Edge)
+# FrameAnno Bridge (Chrome / Edge)
 
-用于将可灵、Runway、即梦等网页端生成的视频一键送入 FrameAnno 逐帧圈画与批注。
+Send web videos (Kling, Runway, Sora, Jimeng) to [FrameAnno](https://frameanno.com) in one click.
 
-## 加载方式
+## Install
 
-1. 打开 `chrome://extensions/`（或 `edge://extensions/`），开启右上角「开发者模式」。
-2. 点击「加载已解压的扩展程序」，选择本扩展目录（公开仓库中的 `browser-extension/`）。
-3. 点击浏览器工具栏的 FrameAnno Bridge 图标，填入个人 API Key（`fa_...`）。自建部署可在「高级」中填写地址。
-
-## 送审与继续编辑
-
-1. 点击网页视频旁的「导入 FrameAnno」，等待打开审阅项目。播放器只提供网页内视频地址或流式播放时，请下载原片后手动上传。
-2. 保存批注后，打开「导出」并点击「提交到浏览器扩展」。来源页会显示完成提醒。也可以点击 Chrome 或 Edge 工具栏里的 FrameAnno Bridge，查看当前平台的审阅结果。
-3. 打开平台视频编辑页，点击扩展中的「应用修改」。可灵全能参考使用 PNG 定位图，即梦智能编辑使用 JPEG 定位图，Runway Edit Studio 接收视频与修改说明。插件用 Mask 或圈画范围裁出原帧细节。遇到多个入口时按提示点击对应上传位置。已有视频时可单独追加指令或准备定位图。生成前核对素材和提示词。
-   当前浏览器会话中，插件会暂存新导入 MP4 的来源链接和校验值。原片无法取回或校验失败时使用转码审阅版。
-4. 可下载审阅视频、原帧或标注图。续拍时也可提取尾帧。标注图用于定位修改项，可将另行准备的目标参考图上传到平台编辑器。
-
-修改指令按原片时间排列。写批注时直接描述画面里的对象和要发生的变化，例如「把画面右侧的橙色椅子调亮一些」。如果要用截图定位，可以在扩展里另行下载参考帧。
-
-## 放入平台素材
-
-1. 在平台打开编辑模式，打开扩展的「放入平台素材」并准备视频。
-2. 准备完成后，点击网页上的待编辑视频或原片上传入口。扩展会把 FrameAnno 审阅视频交给兼容的文件上传控件。
-3. 可灵和即梦还可以选一条批注来准备定位参考图。扩展用 Mask 或批注范围裁切干净原帧，输出可灵 PNG 或即梦 JPEG。支持的上传控件可直接接收图片。若网页仍打开系统文件选择器，可使用「下载处理好的定位图」取得已适配的文件。
-4. 黑白 Mask 可在「下载视频和参考素材」取得。Runway 的目标关键帧需要先完成单帧编辑。
-## 0.2.7 应用修改
-
-即梦智能编辑会将超过 30 秒的 MP4 按批注位置截取为 29.5 秒片段，并换算指令时间。请在上传页开始，处理期间保持弹窗打开。可灵全能参考先接收视频，检测到新增素材后再发送定位图。若未检测到新增素材，请核对缩略图并按提示使用本地上传。Runway 的 FLUX Video Edit 使用 Source Video 和文字指令。提交前请核对附件和时间范围。
-
-插件内置 [Mediabunny 1.66.7](https://www.npmjs.com/package/mediabunny/v/1.66.7) 的浏览器构建，用于本地处理视频。源代码可从该版本的 npm 包获取，许可见 mediabunny-LICENSE.txt。
+1. Open `chrome://extensions/` (or `edge://extensions/`) and enable **Developer mode**.
+2. Click **Load unpacked** and select this `browser-extension/` folder.
+3. Click the FrameAnno Bridge icon and enter your API key (`fa_...`).

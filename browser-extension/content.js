@@ -216,6 +216,16 @@
       button.textContent = action.label;
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.style.marginInlineStart = "8px";
+      Object.assign(button.style, {
+        padding: "4px 9px",
+        borderRadius: "6px",
+        border: "1px solid rgba(255,255,255,0.6)",
+        background: "#eef3fb",
+        color: "#090d16",
+        fontSize: "12px",
+        fontWeight: "600",
+        cursor: "pointer",
+      });
       button.addEventListener("click", async () => {
         try {
           if (await action.run()) {
@@ -230,7 +240,16 @@
       const dismiss = document.createElement("button");
       dismiss.type = "button";
       dismiss.textContent = "关闭";
-      dismiss.style.marginInlineStart = "5px";
+      Object.assign(dismiss.style, {
+        marginInlineStart: "6px",
+        padding: "4px 8px",
+        borderRadius: "6px",
+        border: "1px solid rgba(255,255,255,0.16)",
+        background: "transparent",
+        color: "#939fb3",
+        fontSize: "12px",
+        cursor: "pointer",
+      });
       dismiss.addEventListener("click", () => {
         action.onDismiss?.();
         toast.remove();
@@ -405,7 +424,7 @@
       return;
     }
     if (msg?.type === "FRAMEANNO_REVIEW_READY") {
-      showToast(`批注已完成 · ${msg.title}（${msg.count} 条）`, {
+      showToast(`批注已完成：${msg.title}（${msg.count} 条）`, {
         label: "查看结果",
         run: async () => (await chrome.runtime.sendMessage({ type: "FRAMEANNO_OPEN_RESULT", sessionId: msg.sessionId }))?.ok,
       });
@@ -576,7 +595,7 @@
       try {
         const pageVideos = [...document.querySelectorAll("video")];
         const videoTitle = video.getAttribute("aria-label") || video.title ||
-          (pageVideos.length > 1 ? `视频 ${pageVideos.indexOf(video) + 1} · ${document.title}` : document.title);
+          (pageVideos.length > 1 ? `视频 ${pageVideos.indexOf(video) + 1} - ${document.title}` : document.title);
         const res = await chrome.runtime.sendMessage({
           type: "FRAMEANNO_IMPORT_VIDEO",
           url: src,

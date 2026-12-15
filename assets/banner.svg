@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b0e15"/>
+      <stop offset="100%" stop-color="#07090d"/>
+    </linearGradient>
+    <radialGradient id="glow-l" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(220 40) rotate(25) scale(480 220)">
+      <stop offset="0%" stop-color="#5ef2ff" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#5ef2ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-r" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(960 260) rotate(-15) scale(440 220)">
+      <stop offset="0%" stop-color="#8c7bff" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#8c7bff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="poly" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5ef2ff"/>
+      <stop offset="40%" stop-color="#8c7bff"/>
+      <stop offset="76%" stop-color="#ff6ec7"/>
+      <stop offset="100%" stop-color="#ffd57a"/>
+    </linearGradient>
+    <linearGradient id="poly-h" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5ef2ff"/>
+      <stop offset="48%" stop-color="#8c7bff"/>
+      <stop offset="82%" stop-color="#ff6ec7"/>
+      <stop offset="100%" stop-color="#ffd57a"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="320" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#glow-l)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#glow-r)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="19.25" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
+
+  <!-- Left: BrandMark + Wordmark + Minimal Tagline -->
+  <g transform="translate(88 98)">
+    <rect width="68" height="68" rx="16" fill="#0d111a"/>
+    <rect x="1.5" y="1.5" width="65" height="65" rx="14.5" stroke="url(#poly)" stroke-opacity="0.55" stroke-width="2"/>
+    <g stroke="#e9f0fa" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15 29V19a4.5 4.5 0 0 1 4.5-4.5H29"/>
+      <path d="M53 39v10a4.5 4.5 0 0 1-4.5 4.5H39"/>
+      <path d="M44.5 14.5H49a4.5 4.5 0 0 1 4.5 4.5v4.5" stroke-opacity="0.34"/>
+      <path d="M23.5 53.5H19a4.5 4.5 0 0 1-4.5-4.5v-4.5" stroke-opacity="0.34"/>
+    </g>
+    <path d="M34 21 47 34 34 47 21 34Z" fill="url(#poly)" fill-opacity="0.18" stroke="url(#poly)" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M34 29.2 38.8 34 34 38.8 29.2 34Z" fill="url(#poly)"/>
+  </g>
+
+  <text x="176" y="144" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="44" font-weight="700" letter-spacing="-1.2" fill="#eef2f8">Frame<tspan font-weight="400" fill="#939fb3">Anno</tspan></text>
+  <text x="88" y="206" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" fill="#939fb3">Frame-accurate video annotation integrations</text>
+
+  <!-- Minimal module pills -->
+  <g transform="translate(88 230)" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#cbd5e1">
+    <rect width="74" height="28" rx="7" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.1)"/>
+    <text x="37" y="18" text-anchor="middle">agent</text>
+
+    <rect x="84" width="60" height="28" rx="7" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.1)"/>
+    <text x="114" y="18" text-anchor="middle">mcp</text>
+
+    <rect x="154" width="88" height="28" rx="7" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.1)"/>
+    <text x="198" y="18" text-anchor="middle">comfyui</text>
+
+    <rect x="252" width="154" height="28" rx="7" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.1)"/>
+    <text x="329" y="18" text-anchor="middle">browser-extension</text>
+  </g>
+
+  <!-- Right: Minimal Cinema Viewfinder Graphic -->
+  <g transform="translate(744 52)">
+    <rect width="368" height="216" rx="12" fill="#090c12" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+    <line x1="0" y1="30" x2="368" y2="30" stroke="rgba(255,255,255,0.08)"/>
+    <circle cx="18" cy="15" r="3.5" fill="#ff6ec7"/>
+    <text x="30" y="19" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#dce4f2">00:12.40</text>
+    <text x="352" y="19" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9.5" fill="#737f94">1080P</text>
+
+    <!-- Viewfinder reticles -->
+    <g stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-linecap="round">
+      <path d="M18 54V44H28"/>
+      <path d="M350 54V44H340"/>
+      <path d="M18 164V174H28"/>
+      <path d="M350 164V174H340"/>
+    </g>
+
+    <!-- Crosshair & annotation -->
+    <line x1="24" y1="108" x2="344" y2="108" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3 5"/>
+    <line x1="184" y1="42" x2="184" y2="174" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3 5"/>
+    <ellipse cx="222" cy="96" rx="56" ry="34" transform="rotate(-8 222 96)" fill="url(#poly)" fill-opacity="0.08" stroke="url(#poly)" stroke-width="2.2"/>
+    <path d="M128 136 L166 112" stroke="url(#poly)" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="128" cy="136" r="3.5" fill="#5ef2ff"/>
+    <rect x="44" y="123" width="76" height="26" rx="5" fill="#0d111a" stroke="rgba(255,255,255,0.18)"/>
+    <text x="82" y="140" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#eef2f8">#01 MASK</text>
+
+    <!-- Timeline scrub -->
+    <line x1="0" y1="186" x2="368" y2="186" stroke="rgba(255,255,255,0.07)"/>
+    <rect x="18" y="199" width="332" height="3.5" rx="2" fill="rgba(255,255,255,0.08)"/>
+    <rect x="18" y="199" width="166" height="3.5" rx="2" fill="url(#poly-h)"/>
+    <circle cx="118" cy="200.75" r="3" fill="#ffd57a"/>
+    <circle cx="238" cy="200.75" r="3" fill="#ffd57a"/>
+    <rect x="183" y="193" width="2.5" height="15" rx="1.2" fill="#eef2f8"/>
+  </g>
+</svg>
